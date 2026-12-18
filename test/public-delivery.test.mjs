@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {once} from 'node:events';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdtemp, readdir, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {createApp} from '../src/app.mjs';
@@ -98,4 +100,23 @@ test('two signed-in users share only identical public assets and keep separate, 
   assert.equal(logout.status,200);
   assert.equal((await get('/api/me',{headers})).status,401);
  }
+});
+
+test('a rollback snapshot contains exactly the ten immutable resources at their published addresses',async t=>{
+ const get=await fixture(t);
+ const dir=await mkdtemp(path.join(tmpdir(),'kenxu-rollback-'));
+ t.after(()=>rm(dir,{recursive:true,force:true}));
+ const target=path.join(dir,'assets');
+ const command=fileURLToPath(new URL('../scripts/export-assets.mjs',import.meta.url));
+ execFileSync(process.execPath,[command,target]);
+ const files=(await readdir(target,{recursive:true,withFileTypes:true})).filter(f=>f.isFile());
+ assert.equal(files.length,10);
+ for(const file of files){
+  const local=path.join(file.parentPath,file.name);
+  const res=await get('/'+path.relative(dir,local).split(path.sep).join('/'));
+  assert.equal(res.status,200);
+  assert.match(res.headers.get('cache-control'),/immutable/);
+  assert.deepEqual(Buffer.from(await res.arrayBuffer()),await readFile(local));
+ }
+ assert.throws(()=>execFileSync(process.execPath,[command,target],{stdio:'pipe'}));
 });

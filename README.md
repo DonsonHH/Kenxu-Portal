@@ -4,7 +4,7 @@
 
 管理员集中维护线路、分配账号与权限；用户登录后领取自己的配置，查看用量和连接状态。Kenxu 使用 Node.js 与 SQLite，当前部署运行在 Jetson 上，通过 Cloudflare Tunnel 提供 HTTPS 访问，管理后台经私有 SSH 转发访问。
 
-**v1.14.1** · [本版变更与验证](docs/review-portal-v1.14.1.md) · [使用指南](docs/user-guide.md) · [部署与维护](docs/operations.md) · [交互契约](CONTEXT.md#交互组件契约2026-10-23) · [问题反馈](https://github.com/DonsonHH/Kenxu/issues)
+**v1.14.2** · [本版变更与验证](docs/review-portal-v1.14.2.md) · [使用指南](docs/user-guide.md) · [部署与维护](docs/operations.md) · [交互契约](CONTEXT.md#交互组件契约2026-10-23) · [问题反馈](https://github.com/DonsonHH/Kenxu/issues)
 
 ## 界面预览
 
@@ -217,7 +217,7 @@ docs/         用户指南、部署维护、版本 review 与界面截图
 
 用户端与管理端校验不同角色，使用 HttpOnly／SameSite 会话、Origin 与 CSRF 校验。公开入口在显示登录表单前将普通 HTTP 访问跳转至 HTTPS，敏感 HTTP 请求直接拒绝；只有配置为受信任的回环 Tunnel 接收头会用于识别访客协议。登录限流持久化到数据库，包含账号、来源及总量限制，并约束密码计算并发。当前版本没有 TOTP／WebAuthn。
 
-订阅链接是访问凭据。不要将密码、链接、私有 YAML、SQLite 数据、节点密钥或真实用户截图提交到仓库，也不要对订阅／采集接口启用共享缓存或交互式浏览器验证。静态资源使用校验缓存，敏感响应保留 `no-store`。
+订阅链接是访问凭据。不要将密码、链接、私有 YAML、SQLite 数据、节点密钥或真实用户截图提交到仓库，也不要对订阅／采集接口启用共享缓存或交互式浏览器验证。仅用户端清单内的哈希资源启用长期共享缓存。旧脚本、样式和图标仍需复验，HTML 和敏感响应保留 `no-store`。
 
 升级前备份完整私有数据目录，保留可回退的发布目录。复制数据库前需要停止门户和连接检测等写入者；详细方法与账号删除注意事项见[部署与维护](docs/operations.md)。
 

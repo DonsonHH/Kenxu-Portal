@@ -21,7 +21,7 @@ try{
  await once(server,'listening');
  const origin='http://127.0.0.1:'+server.address().port;
  app=createApp({store,origin});
- browser=await chromium.launch({headless:true,channel:process.env.PLAYWRIGHT_CHANNEL||'chrome'});
+ browser=await chromium.launch({headless:true,channel:process.env.PLAYWRIGHT_CHANNEL});
  for(const [width,scheme,saved,expected] of [
   [1440,'light',null,'alpine-dawn.webp'],[390,'dark',null,'alpine-dusk-small.webp'],
   [851,'light','dark','alpine-dusk.webp'],[850,'dark','light','alpine-dawn-small.webp']

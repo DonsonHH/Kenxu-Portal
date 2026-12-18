@@ -35,6 +35,11 @@ for(const name of ['donson.svg','theme.js','portal.css','notifications.js','icon
 }
 const entry=Buffer.from(html);
 
+// Let the release tool carry these exact public files into a rollback copy.
+export function* publicAssetSnapshot(){
+ for(const [url,{body}] of assets)yield [url.slice('/assets/'.length),Buffer.from(body)];
+}
+
 export function servePublicAssets(req,res,next){
  if(req.method!=='GET'&&req.method!=='HEAD')return next();
  if(req.path==='/'||req.path==='/index.html')return res.type('html').send(entry);
