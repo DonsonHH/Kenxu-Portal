@@ -13,14 +13,20 @@ function publish(name,body=read(name)){
  return url;
 }
 
-const images=['alpine-dawn.webp','alpine-dusk.webp','alpine-dawn-small.webp','alpine-dusk-small.webp'];
+const images={
+ light:'alpine-dawn.webp', dark:'alpine-dusk.webp',
+ 'light-small':'alpine-dawn-small.webp', 'dark-small':'alpine-dusk-small.webp'
+};
+const panorama=[];
 let css=read('portal.css').toString();
-for(const name of images){
+for(const [variant,name] of Object.entries(images)){
  const url=publish(name);
  if(!css.includes('/'+name))throw Error('Missing panorama in portal.css: '+name);
  css=css.replaceAll('/'+name,url);
+ panorama.push(`data-${variant}="${url}"`);
 }
-let html=read('index.html').toString();
+// The user bootstrap and stylesheet must reference exactly the same URL.
+let html=read('index.html').toString().replace('src="/theme.js"',`src="/theme.js" ${panorama.join(' ')}`);
 for(const name of ['donson.svg','theme.js','portal.css','notifications.js','icons.js','client.js']){
  const ref='"/'+name+'"';
  if(!html.includes(ref))throw Error('Missing entry asset: '+name);
