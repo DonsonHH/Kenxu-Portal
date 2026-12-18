@@ -7,6 +7,7 @@ import {createAuthGuard,clientAddress} from './auth-guard.mjs';
 import {shadowrocketSubscription,stashConfiguration} from './mobile-subscription.mjs';
 import {userAnnouncements} from './announcements.mjs';
 import {insecureCloudflareRequest} from './transport.mjs';
+import {servePublicAssets} from './public-assets.mjs';
 const publicDir=fileURLToPath(new URL('../public/',import.meta.url));
 const badPassword=await passwordHash('dummy-password-not-an-account');
 export function createApp({store,origin,subscriptionOrigin=origin,admin=false,monitorReader,trustCloudflare=false}){
@@ -168,6 +169,7 @@ export function createApp({store,origin,subscriptionOrigin=origin,admin=false,mo
  });
  app.use('/api',(_req,res)=>res.status(404).json({error:'接口不存在'}));
  // Only this directory is public; DB, source YAML and code are never served.
+ if(!admin)app.use(servePublicAssets);
  app.use(express.static(publicDir,{index:'index.html',dotfiles:'deny',cacheControl:false,setHeaders:(res,file)=>{if(/\.(?:js|css|svg)$/.test(file))res.setHeader('Cache-Control','private, no-cache');}}));
  app.use((_req,res)=>res.status(404).send('页面不存在'));
  app.use((err,_req,res,_next)=>{if(res.headersSent)return res.end();const known=err.statusCode===400||err.statusCode===409||/密码需为|账号需为/.test(err.message);res.status(known?(err.statusCode===409?409:400):err.type==='entity.too.large'?413:err.type==='entity.parse.failed'?400:500).json({error:known?err.message:'请求未完成，请检查输入或联系管理员'});});

@@ -19,3 +19,5 @@ const css=await transform(styles,{loader:'css',minifyWhitespace:true,legalCommen
 if(css.warnings.length)throw Error(css.warnings.map(warning=>warning.text).join('\n'));
 await writeFile('public/portal.css',css.code);
 await build({entryPoints:['public/app.js'],outfile:'public/client.js',bundle:true,minify:true,format:'esm',legalComments:'eof',plugins:[{name:'local-browser-modules',setup(build){build.onResolve({filter:/^\/(policy|admin|activity-ui|source-ui|usage-detail|node-model|form-ui|motion|client-imports|guide-ui|rules-ui)\.js$/},args=>({path:path.resolve('public',args.path.slice(1))}));}}]});
+// Validate the exact entry and stylesheet that the public listener will publish.
+await import('../src/public-assets.mjs');
