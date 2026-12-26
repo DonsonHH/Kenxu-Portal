@@ -1,5 +1,6 @@
 import {UI_REFRESH_SECONDS,DISPLAY_ALLOWANCE_BYTES} from '/policy.js';
 import {createAdminUI} from '/admin.js';
+import {createCampusUI} from './campus-ui.js';
 import {pointerMotion,revealPanel,revealView,moveSelection} from '/motion.js';
 import {CLIENTS,detectPlatform,clientImport} from '/client-imports.js';
 import {createGuideUI} from '/guide-ui.js';
@@ -90,6 +91,7 @@ function updateDelivery(){
  if(!me?.subscriptionUrl||me.mustChange){link.removeAttribute('href');$('#subscription').value='';return;}
  const delivery=clientImport(me.subscriptionUrl,selectedClient,realm.policy.subscriptionMinutes);link.href=delivery.scheme;$('#subscription').value=delivery.remote;$('#subscription').type='password';$('#show-sub').textContent='显示';$('#show-sub').setAttribute('aria-pressed','false');
 }
+const campusUI=createCampusUI({api,refresh:()=>refreshUsage({force:true}).catch(()=>{})});
 const adminUI=createAdminUI({api,node,bytes,time,tell,loadCharts,reload:load,getState:()=>adminState,getPanel:()=>currentPanel,getIdentity:()=>me});
 const accountLastUse=createAccountLastUseUI({api,getIdentity:()=>me,getPanel:()=>currentPanel});
 const aiStatusUI=createAIStatusUI({api,node,getIdentity:()=>me,getPanel:()=>currentPanel});
@@ -127,7 +129,7 @@ function selectPanel(id,{focus=false}={}){
  $('#page-heading').textContent=entry[2];document.title=entry[2]+' · '+realm.title+(realm.adminInterface?' · Admin':'');
  if(location.hash!=='#'+id)history[focus?'pushState':'replaceState'](null,'','#'+id);
  mobileMenu(false,{focus:false,animate:focus});if(focus)$('#page-heading').focus();
- if(me.role==='admin'){adminUI.onPanel(id);rulesUI.onPanel(id);}
+ if(me.role==='admin'){adminUI.onPanel(id);rulesUI.onPanel(id);campusUI.onPanel(id);}
  else{accountLastUse.onPanel(id);aiStatusUI.onPanel(id);guideUI.onPanel(id);}
  window.portalCharts?.render();
  if(focus&&changed){
@@ -175,7 +177,7 @@ function resetUsage(){
  for(const button of rangePicker.querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.dataset.chartDays==='7'));
  chartChoices.sync();
  $('#import-clash').removeAttribute('href');$('#subscription').value='';
- adminUI.reset();
+ adminUI.reset();campusUI.reset();
  accountLastUse.reset();
  aiStatusUI.reset();$('#daily-active-count').textContent='仅显示有用量的日期';$('#daily-empty').hidden=true;$('#daily-table').hidden=false;
  rulesUI.reset();
@@ -188,8 +190,9 @@ function routeCard(n,r,{admin=false}={}){
  const presentation=nodePresentation(n,r);info.append(nodeTitle(n,{node}),node('small',kindName(presentation.kind),'route-kind'));
  const h=lastHealth?.nodes.find(h=>h.id===n.id),healthLabels={normal:'正常',failed:'异常',pending:'待检测',stale:'待更新',unsupported:'暂不支持'};
  const unmetered=presentation.kind==='direct-unmetered',online=admin?(unmetered?h?.status==='normal':!!r?.enabled&&r.last_seen>Date.now()-90000):h?.status==='normal',status=admin?(unmetered?'直连 · 未计量':!r?'未计量':online?'采集正常':'采集暂离线'):healthLabels[h?.status||'pending'];
- card.dataset.state=admin&&(!r?.enabled||unmetered)?'unmanaged':online?'normal':'attention';
- top.append(info,node('span',status,'chip '+(online?'online':h?.status==='failed'?'failed':'pending')));card.append(top);
+ const failed=h?.status==='failed';
+ card.dataset.state=failed?'attention':admin&&(!r?.enabled||unmetered)?'unmanaged':online?'normal':'attention';
+ top.append(info,node('span',admin&&failed?'连接异常':status,'chip '+(failed?'failed':online?'online':'pending')));card.append(top);
  const split=h?.latencyMetric==='http-response-v2',measured=h?.status==='normal'&&Number.isFinite(h.latency),values=node('div',undefined,'node-metrics');
  const response=httpResponseMs(h);
  for(const [label,value]of [[admin&&!split?'全程检测':'HTTP 响应',admin?(measured?h.latency+' ms':'—'):response!==null?response+' ms':'—'],[admin?'连接准备':'本月用量',admin?measured&&split?h.setupMs+' ms':'—':r?total(r.month):'—']]){const item=node('span',label);item.append(node('strong',value));values.append(item);}card.append(values);

@@ -373,6 +373,13 @@ body:not(.guest) :is(.card:not(.subscription-card),.route-card) {
   .sidebar .nav-button[aria-current=page]::before { border:2px solid Highlight; }
   html[data-theme] body:not(.guest) .sidebar .brand-symbol { background:Canvas; color:CanvasText; box-shadow:none; }
 }
+.admin-shell .uk-recovery {display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 22px;}
+.uk-recovery h2 {font-size:16px;margin:0;}
+.uk-recovery p {margin:4px 0 0;font-size:13px;}
+.uk-recovery button {flex:none;min-height:40px;}
+@media(max-width:580px){
+  .admin-shell .uk-recovery {align-items:stretch;flex-direction:column;gap:12px;padding:16px;}
+}
 /* Inventory and traffic form two equal halves on wide screens. */
 .stats.admin-stats {
   grid-template-columns:repeat(4,minmax(0,1fr));

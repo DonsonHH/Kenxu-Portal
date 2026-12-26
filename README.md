@@ -4,7 +4,11 @@
 
 管理员集中维护线路、分配账号与权限；用户登录后领取自己的配置，查看用量和连接状态。Kenxu 使用 Node.js 与 SQLite，当前部署运行在 Jetson 上，通过 Cloudflare Tunnel 提供 HTTPS 访问，管理后台经私有 SSH 转发访问。
 
-**v1.14.2** · [本版变更与验证](docs/review-portal-v1.14.2.md) · [使用指南](docs/user-guide.md) · [部署与维护](docs/operations.md) · [交互契约](CONTEXT.md#交互组件契约2026-10-23) · [问题反馈](https://github.com/DonsonHH/Kenxu/issues)
+**v1.15.0** · [本版变更与验证](docs/review-portal-v1.15.0.md) · [使用指南](docs/user-guide.md) · [部署与维护](docs/operations.md) · [交互契约](CONTEXT.md#交互组件契约2026-10-23) · [问题反馈](https://github.com/DonsonHH/Kenxu/issues)
+
+## 节点告警与 UK 登录
+
+节点连接变红时，已配置的 QQBot 会私信管理员。同一次故障会合并提醒。收到 UK 告警后，在已配对的 Windows 电脑打开 **Kenxu 管理中心 → 节点管理 → 检查并登录 UK**。助手先检查现有连接，需要时打开学校登录窗口。详见[操作与部署说明](docs/review-portal-v1.15.0.md)。
 
 ## 界面预览
 

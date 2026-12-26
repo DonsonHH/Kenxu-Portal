@@ -1,6 +1,8 @@
 import {spawn,execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
+import {existsSync} from 'node:fs';
+import {homedir} from 'node:os';
 const configuration=fileURLToPath(new URL('./admin-ssh.config',import.meta.url));
 const portArgument=process.argv.indexOf('--port'),port=portArgument<0?4451:Number(process.argv[portArgument+1]);
 const connectOnly=process.argv.includes('--connect-only'),address='http://127.0.0.1:'+port;
@@ -14,10 +16,14 @@ if(process.argv.includes('--check')){
  let tunnel;
  try{
   if(!await ready()){
-   tunnel=spawn('ssh.exe',['-N','-T','-F',configuration,'-L',`127.0.0.1:${port}:127.0.0.1:4451`,'kenxu-admin'],{detached:true,windowsHide:true,stdio:'ignore'});
+   tunnel=spawn('ssh.exe',['-N','-T','-o','StrictHostKeyChecking=yes','-F',configuration,'-L',`127.0.0.1:${port}:127.0.0.1:4451`,'kenxu-admin'],{detached:true,windowsHide:true,stdio:'ignore'});
    const deadline=Date.now()+30000;while(!await ready()&&Date.now()<deadline&&tunnel.exitCode===null)await new Promise(r=>setTimeout(r,300));
    if(!await ready())throw Error('Private administration is unreachable. Check Tailscale and the dedicated forwarding key.');
    tunnel.unref();
+  }
+  if(port===4451&&process.platform==='win32'&&existsSync(path.join(homedir(),'.kenxu','uk-bridge.json'))){
+   const helper=fileURLToPath(new URL('./uk-worker.mjs',import.meta.url));
+   spawn(process.execPath,[helper],{detached:true,windowsHide:true,stdio:'ignore'}).unref();
   }
   if(connectOnly)console.log(JSON.stringify({ready:true,port,helperPid:tunnel?.pid||null}));
   else spawn(path.join(process.env.SystemRoot,'System32','rundll32.exe'),['url.dll,FileProtocolHandler',address],{detached:true,windowsHide:true,stdio:'ignore'}).unref();

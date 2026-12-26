@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import {randomBytes} from 'node:crypto';
+import {createApp} from '../src/app.mjs';
+import {openStore} from '../src/store.mjs';
+import {createCampus,recheckQueue} from '../src/campus.mjs';
+
+test('only the private signed-in admin requests one fixed UK check; paired worker can claim and recheck only once',async t=>{
+ const dir=await mkdtemp(path.join(tmpdir(),'kenxu-campus-')),store=openStore(dir);
+ const key=randomBytes(32).toString('hex'),servers=[];
+ let now=Date.now();
+ const campus=createCampus(store,key,()=>now),consumeRecheck=recheckQueue(store.db);
+ t.after(async()=>{campus.close();for(const server of servers){server.closeAllConnections();server.close();}store.close();await rm(dir,{recursive:true,force:true});});
+ store.importSource('proxies: [{name: UK@GUSecure2, type: vless, server: fixture.example, port: 443}]');
+ const owner=await store.createUser('owner','test-owner-2026',[],'admin');
+ const guest=await store.createUser('guest','test-guest-2026',[]);
+ await store.setPassword(guest,'test-guest-2026');
+ async function start(admin){
+  let app;const s=http.createServer((req,res)=>app(req,res));servers.push(s);
+  await new Promise(r=>s.listen(0,'127.0.0.1',r));
+  const origin='http://127.0.0.1:'+s.address().port;
+  app=createApp({store,origin,admin,campus});
+  return origin;
+ }
+ const origin=await start(true),other=await start(false);
+ const session=store.session(owner),user=store.session(guest);
+ const url='/api/admin/uk-relay',worker='/api/uk-worker';
+ const signed={cookie:'donson_admin='+session.token,'x-csrf-token':session.csrf};
+ const auth={authorization:'Bearer '+key};
+ function post(base,route,headers,body={}){
+  return fetch(base+route,{method:'POST',headers:{origin:base,'content-type':'application/json',...headers},body:JSON.stringify(body)});
+ }
+ const state=async()=>await (await fetch(origin+url,{headers:signed})).json();
+ assert.equal((await post(other,url,{cookie:'donson_local='+user.token,'x-csrf-token':user.csrf})).status,403);
+ assert.equal((await post(other,worker,auth,{action:'claim'})).status,401);
+ assert.equal((await post(origin,url,{})).status,401);
+ assert.equal((await post(origin,url,{cookie:signed.cookie})).status,403);
+ assert.equal((await post(origin,url,{...signed,origin:'https://elsewhere.example'})).status,403);
+ assert.equal((await post(origin,worker,signed,{action:'claim'})).status,403);
+ assert.equal((await post(origin,url,signed,{command:'do-not-run'})).status,400);
+ assert.equal((await post(origin,url,signed)).status,409);
+ const claim=post(origin,worker,auth,{action:'claim'});
+ for(let i=0;i<40&&!(await state()).online;i++)await new Promise(resolve=>setTimeout(resolve,10));
+ const started=await post(origin,url,signed);assert.equal(started.status,202);
+ const {id}=await(await claim).json();assert.match(id,/^[a-f0-9]{32}$/);
+ assert.equal((await post(origin,url,signed)).status,409);
+ const publish=(status,job=id)=>post(origin,worker,auth,{action:'report',id:job,status});
+ assert.equal((await publish('arbitrary')).status,400);
+ assert.equal((await publish('healthy','old')).status,409);
+ assert.equal((await publish('login')).status,200);
+ assert.equal((await state()).status,'login');
+ assert.equal((await publish('restored')).status,200);
+ const done=await state();assert.equal(done.status,'restored');
+ assert.ok(!JSON.stringify(done).includes(id));
+ assert.equal((await publish('restored')).status,409);
+ assert.equal(consumeRecheck(now),true);
+ assert.equal(consumeRecheck(now),false);
+ now+=60000;
+ const next=post(origin,worker,auth,{action:'claim'});
+ for(let i=0;i<40&&!(await state()).online;i++)await new Promise(resolve=>setTimeout(resolve,10));
+ assert.equal((await post(origin,url,signed)).status,202);
+ const expired=(await(await next).json()).id;
+ now+=12*60000;
+ assert.equal((await state()).status,'timeout');assert.equal((await publish('restored',expired)).status,409);
+ assert.equal(consumeRecheck(now),false);
+});
