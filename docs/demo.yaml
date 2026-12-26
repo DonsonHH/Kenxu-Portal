@@ -1,0 +1,14 @@
+# Example only. The reserved hostname cannot carry real traffic.
+proxies:
+  - name: Demo
+    type: http
+    server: demo.example
+    port: 8080
+proxy-groups:
+  - name: Route
+    type: select
+    proxies:
+      - Demo
+      - DIRECT
+rules:
+  - MATCH,Route

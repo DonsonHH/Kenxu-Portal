@@ -36,6 +36,17 @@ test('failed delivery is retried, with a recovery annotation when the incident h
  await reportFailures(db,[row('uk','normal',300)],reject);
  assert.equal(count,3);db.close();
 });
+test('a retry batched with a new incident preserves each first failure in Beijing time',async()=>{
+ const db=new DatabaseSync(':memory:'),first=Date.UTC(2026,0,1,2),next=first+900000;
+ try{
+  await reportFailures(db,[row('sg','failed',first)],()=>{throw Error('offline');});
+  const sent=[];
+  await reportFailures(db,[row('sg','failed',next),row('uk','failed',next)],text=>sent.push(text));
+  assert.equal(sent.length,1);
+  assert.match(sent[0],/SG@Azure1.*10:00:00/);
+  assert.match(sent[0],/UK@GUSecure2.*10:15:00/);
+ }finally{db.close();}
+});
 test('QQ accepts only private C2C requests and requires an actual receipt ID',async()=>{
  const calls=[];let accepted=false;
  const send=qqPrivateSender(()=>({app_id:'12345678',app_secret:'fixture-credential-test',owner:'unit_test_owner'}),async(url,init)=>{

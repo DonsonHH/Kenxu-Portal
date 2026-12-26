@@ -1,0 +1,10 @@
+<svg viewBox="0 0 76 76" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Kenxu">
+  <defs>
+    <linearGradient id="blue" x1="0" y1="0" x2=".7" y2="1">
+      <stop stop-color="#408cff"/>
+      <stop offset="1" stop-color="#1547ca"/>
+    </linearGradient>
+  </defs>
+  <rect width="76" height="76" rx="24" fill="url(#blue)"/>
+  <path fill="#fff" d="M18 18H28.4V58H18ZM33.2 36.4 45.2 18H58L44 36.8 58 58H44.8L33.2 40.8Z"/>
+</svg>

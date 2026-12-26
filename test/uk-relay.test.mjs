@@ -64,7 +64,18 @@ test('only the private signed-in admin requests one fixed UK check; paired worke
  for(let i=0;i<40&&!(await state()).online;i++)await new Promise(resolve=>setTimeout(resolve,10));
  assert.equal((await post(origin,url,signed)).status,202);
  const expired=(await(await next).json()).id;
+ // A replacement desktop can wait but may not receive or supersede the busy job.
+ const reconnect=post(origin,worker,auth,{action:'claim'});
+ const race=await Promise.race([reconnect.then(r=>r.status),new Promise(resolve=>setTimeout(()=>resolve('waiting'),120))]);
+ assert.equal(race,'waiting');
+ assert.equal((await post(origin,url,signed)).status,409);
  now+=12*60000;
  assert.equal((await state()).status,'timeout');assert.equal((await publish('restored',expired)).status,409);
  assert.equal(consumeRecheck(now),false);
+ assert.equal((await state()).online,true);
+ assert.equal((await post(origin,url,signed)).status,202);
+ const resumed=(await(await reconnect).json()).id;
+ assert.notEqual(resumed,expired);
+ assert.equal((await publish('restored',expired)).status,409);
+ assert.equal((await publish('healthy',resumed)).status,200);
 });

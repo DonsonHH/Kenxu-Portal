@@ -8,14 +8,20 @@ import YAML from 'yaml';
 // This adapter is only used on the paired Windows computer. The portal never
 // provides commands, destinations, credentials, or paths to executables.
 export const inspectScript=`set -eu
-probe(){
- ip=$(curl -fsS --socks5-hostname 127.0.0.1:11080 --connect-timeout 5 --max-time 12 https://api.ipify.org 2>/dev/null) || return 1
- case "$ip" in 130.209.*) return 0;; *) return 1;; esac
+responded=no
+campus(){
+ printf '%s\\n' "$1" | grep -Eq '^130[.]209([.](25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])){2}$'
 }
-if probe; then echo healthy
+if ip=$(curl -fsS --socks5-hostname 127.0.0.1:11080 --connect-timeout 5 --max-time 12 https://api.ipify.org 2>/dev/null); then
+ responded=yes
+ if campus "$ip"; then echo healthy; exit 0; fi
+fi
+if trace=$(curl -fsS --socks5-hostname 127.0.0.1:11080 --connect-timeout 5 --max-time 9 https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null); then
+ responded=yes
+ if campus "$(printf '%s\\n' "$trace" | sed -n 's/^ip=//p')"; then echo healthy; exit 0; fi
+fi
+if [ "$responded" = yes ] || curl -fsS --socks5-hostname 127.0.0.1:11080 --connect-timeout 5 --max-time 8 -o /dev/null https://www.gstatic.com/generate_204 2>/dev/null; then echo uncertain
 elif ! timeout 6 bash -c 'exec 3<>/dev/tcp/gucsasa3.cent.gla.ac.uk/443' 2>/dev/null; then echo gateway
-elif curl -fsS --socks5-hostname 127.0.0.1:11080 --connect-timeout 5 --max-time 9 https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null | grep -q '^ip=130[.]209[.]'; then echo healthy
-elif curl -fsS --socks5-hostname 127.0.0.1:11080 --connect-timeout 5 --max-time 8 -o /dev/null https://www.gstatic.com/generate_204 2>/dev/null; then echo uncertain
 else echo down; fi`;
 
 export const startScript=`set -eu

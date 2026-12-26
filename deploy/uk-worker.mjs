@@ -13,7 +13,7 @@ function tunnel(){
  const shell=path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
  const config=fileURLToPath(new URL('./admin-ssh.config',import.meta.url)).replaceAll("'","''");
  const query=`$ErrorActionPreference='Stop'
- $c=@(Get-NetTCPConnection -State Listen -LocalAddress '127.0.0.1' -LocalPort 4451)
+ $c=@(Get-NetTCPConnection -State Listen -LocalAddress '127.0.0.1' -LocalPort 4451 -ErrorAction SilentlyContinue)
  if($c.Count -eq 1){
   $p=Get-Process -Id $c[0].OwningProcess
   $line=(Get-CimInstance Win32_Process -Filter ("ProcessId="+$p.Id)).CommandLine

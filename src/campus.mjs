@@ -55,7 +55,9 @@ export function createCampus(store,key,clock=Date.now){
   const data=req.body||{};
   if(data.action==='claim'&&Object.keys(data).length===1){
    expire();
-   if(waiting||job&&busy.has(job.status))return res.sendStatus(409);
+   // Keep one long poll even if a previous worker disconnected mid-job.
+   // Only a new admin request can dispatch work, after completion or expiry.
+   if(waiting)return res.sendStatus(409);
    waiting=res;
    const timer=setTimeout(()=>{if(waiting===res){waiting=null;res.json({id:null});}},25000);
    res.once('close',()=>{clearTimeout(timer);if(waiting===res)waiting=null;});

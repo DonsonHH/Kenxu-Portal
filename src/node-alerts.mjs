@@ -48,10 +48,12 @@ export function qqPrivateSender(getBinding,request=fetch){
 
 export const isCampus=name=>/^UK@GUSecure2(?:🇬🇧)?$/u.test(name);
 function notice(nodes,recovered=false){
- const names=nodes.map(n=>n.name.replace(/[^\p{L}\p{N}@ _-]/gu,'').slice(0,48)||'未命名线路');
- const time=new Date(Math.max(...nodes.map(n=>n.checkedAt))).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false});
- const items=names.join('、');
- const lines=[recovered?'【Kenxu】延迟提醒 · 节点已恢复':'【Kenxu】节点连接异常',items,'首次异常 '+time+'（北京时间）'];
+ const lines=[recovered?'【Kenxu】延迟提醒 · 节点已恢复':'【Kenxu】节点连接异常','各线路首次异常（北京时间）'];
+ for(const node of nodes){
+  const name=node.name.replace(/[^\p{L}\p{N}@ _-]/gu,'').slice(0,48)||'未命名线路';
+  const time=new Date(node.checkedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false});
+  lines.push(name+' · '+time);
+ }
  if(recovered)return lines.join('\n');
  if(nodes.some(n=>isCampus(n.name)))lines.push('UK 校园会话可能需要重新登录。请在电脑打开「Kenxu 管理中心」→「节点管理」→「检查并登录 UK」，按提示完成学校验证。');
  else lines.push('请到 Kenxu 管理中心的「节点管理」查看。');

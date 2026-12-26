@@ -1,6 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {runCampusCheck} from '../deploy/uk-recovery.mjs';
+import {execFileSync} from 'node:child_process';
+import {existsSync} from 'node:fs';
+import path from 'node:path';
+import {runCampusCheck,inspectScript} from '../deploy/uk-recovery.mjs';
+test('a working SOCKS response with an unconfirmed exit can never trigger replacement',t=>{
+ const shell=process.platform==='win32'?path.join(process.env.ProgramFiles,'Git','bin','bash.exe'):'/bin/bash';
+ if(!existsSync(shell))return t.skip('Requires Bash for the relay script');
+ function probe(ip,trace,web=1,gateway=0){
+  // The real remote script runs with fake network commands only.
+  const script=[
+   'timeout(){ return "$GATEWAY"; }',
+   'curl(){ case "$*" in',
+   ' *ipify*) test -n "$IP" && echo "$IP";;',
+   ' *cloudflare*) test -n "$TRACE" && echo "ip=$TRACE";;',
+   ' *gstatic*) return "$WEB";; *) return 1;; esac; }',
+   inspectScript
+  ].join('\n');
+  return execFileSync(shell,['--noprofile','--norc','-s'],{input:script,encoding:'utf8',
+   env:{...process.env,IP:ip,TRACE:trace,WEB:String(web),GATEWAY:String(gateway)}}).trim();
+ }
+ assert.equal(probe('192.0.2.1',''),'uncertain');
+ assert.equal(probe('','192.0.2.2'),'uncertain');
+ assert.equal(probe('192.0.2.1','130.209.1.2'),'healthy');
+ assert.equal(probe('130.209.1.2',''),'healthy');
+ assert.equal(probe('130.209.invalid',''),'uncertain');
+ assert.equal(probe('','',0),'uncertain');
+ assert.equal(probe('','',1,1),'gateway');
+ assert.equal(probe('',''),'down');
+});
 function fixture(states){
  const calls=[];
  const adapter={
