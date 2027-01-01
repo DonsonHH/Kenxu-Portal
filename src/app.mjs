@@ -169,7 +169,10 @@ export function createApp({store,origin,subscriptionOrigin=origin,admin=false,mo
   try{await store.setPassword(u.id,req.body?.password);store.requirePasswordChange(u.id);store.audit(req.user.username,'password-reset',u.id);res.json({ok:true});}finally{guard.release();}
  });
  app.put('/api/admin/source',(req,res)=>{
-  try{store.importSource(req.body?.yaml);}catch{return res.status(400).json({error:'配置无效：请检查节点、策略组和文件大小，未保存任何更改'});}
+  try{store.importSource(req.body?.yaml);}catch(error){
+   if(error.statusCode===409)throw error;
+   return res.status(400).json({error:'配置无效：请检查节点、策略组和文件大小，未保存任何更改'});
+  }
   store.audit(req.user.username,'source-import','configuration');res.json({ok:true,nodes:store.inventory()});
  });
  app.use('/api',(_req,res)=>res.status(404).json({error:'接口不存在'}));

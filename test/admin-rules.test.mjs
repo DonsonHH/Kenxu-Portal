@@ -22,6 +22,38 @@ async function fixture(run){
  }finally{if(server){server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}store.close();await rm(directory,{recursive:true,force:true});}
 }
 
+test('source import rejects a missing personal rule provider atomically without blocking target fallback',()=>fixture(async({store,request,alice,bob})=>{
+ const source=store.source();
+ source['rule-providers']={fixture:{type:'inline',behavior:'domain',payload:['fixture.example']}};
+ store.importSource(YAML.stringify(source));
+ const save=(id,mode,rules)=>store.saveRules({mode,rules,revision:store.rulesState(id).revision},id);
+ save(alice,'prepend',['RULE-SET,fixture,Node A,no-resolve']);
+ save(bob,'replace',['RULE-SET,fixture,Only B']);
+ const before=store.rulesState(),config=id=>YAML.parse(store.config(store.getUser(id)));
+ delete source['rule-providers'];
+ const replace=()=>request('/api/admin/source',{method:'PUT',body:{yaml:YAML.stringify(source)}});
+ const refused=await replace();
+ assert.equal(refused.status,409);
+ assert.match((await refused.json()).error,/个人规则.*规则集/);
+ for(const value of [null,'fixture',[],{},true]){
+  source['rule-providers']={fixture:value};
+  assert.equal((await replace()).status,409);
+  assert.throws(()=>store.importSource(YAML.stringify({...source,rules:['RULE-SET,fixture,Main']})),/规则集/);
+ }
+ delete source['rule-providers'];
+ assert.deepEqual(store.rulesState(),before);
+ assert.ok(config(alice)['rule-providers'].fixture);
+ save(alice,'inherit',[]);
+ assert.throws(()=>store.importSource(YAML.stringify(source)),/个人规则.*规则集/);
+ source['rule-providers']=store.source()['rule-providers'];
+ source['proxy-groups'].pop();
+ assert.equal((await replace()).status,200);
+ assert.equal(config(bob).rules[0],'RULE-SET,fixture,REJECT');
+ save(bob,'inherit',[]);
+ delete source['rule-providers'];
+ assert.equal((await replace()).status,200);
+}));
+
 test('administrator edits the global rule list without changing nodes, accounts or subscription tokens',()=>fixture(async({store,request,alice,bob})=>{
  const reply=await request('/api/admin/rules');assert.equal(reply.status,200);const before=await reply.json();
  assert.deepEqual(before.rules,['DOMAIN-SUFFIX,baseline.example,Main','MATCH,Main']);assert.ok(before.targets.includes('Main'));assert.ok(before.targets.includes('DIRECT'));assert.equal(before.scope,'global');

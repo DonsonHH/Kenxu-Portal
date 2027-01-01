@@ -28,7 +28,7 @@ export function createRulesUI({api,node,getUsers,getPanel,tell,onUnauthorized}){
   window.portalToast?.promise(operation,{id:'rules-editor',loading:save?'正在保存规则…':'正在检查规则…',success:save?'规则已保存，请让用户更新订阅。':copy?'已复制到独立草稿，尚未保存。':'格式与授权校验通过，详见预览。',error:error=>error.message});
   try{const result=await operation;if(expectedGeneration!==generation||request!==sequence)return;
    if(save){render(result);clearPreview();$('#rules-status').textContent='规则已保存，不会重启节点。用户更新订阅后生效。';}
-   else{showPreview(result);if(copy){mode.value='replace';content.value=result.effectiveRules.join('\n');dirty=true;note();$('#rules-status').textContent='已复制当前导出规则为独立草稿。尚未保存，可继续编辑。';}else $('#rules-status').textContent='格式与授权校验通过。预览只包含规则，不包含节点凭据。';}
+   else{showPreview(result);if(copy){mode.value='replace';content.value=(result.draftRules??result.effectiveRules).join('\n');dirty=true;note();$('#rules-status').textContent='已复制当前导出规则为独立草稿。尚未保存，可继续编辑。';}else $('#rules-status').textContent='格式与授权校验通过。预览只包含规则，不包含节点凭据。';}
    if(!window.portalToast)tell(save?'规则已保存，请让用户更新订阅。':'格式与授权校验通过。');
   }catch(error){problem(error,expectedGeneration,request);}finally{if(expectedGeneration===generation&&request===sequence){saveFeedback.reset();busy=false;controls();}}
  }

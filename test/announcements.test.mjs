@@ -33,6 +33,9 @@ test('download and residential guidance follows available routes and keeps the U
  assert.match(notices[0].title,/美国线路怎么选/);
  assert.match(notices[0].message,/大文件.*US@Aether🇺🇸/);
  assert.match(notices[0].message,/家宽.*US@AetherIPv6🇺🇸/);
+ assert.notEqual(notices[0].revision,'2026-11-20.1');
+ assert.match(notices[0].note,/x2.*前置.*出口.*分别计量/);
+ assert.match(notices[0].note,/Stash.*Shadowrocket.*直连.*原名/);
  assert.equal(notices[1].quota,'2 TB / 月');
  assert.match(notices[1].steps.join(' '),/US@Aether🇺🇸/);
  assert.deepEqual(userAnnouncements([us3]).map(n=>n.id),['us3-launch']);

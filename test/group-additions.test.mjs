@@ -7,6 +7,39 @@ import YAML from 'yaml';
 import {openStore} from '../src/store.mjs';
 import {createApp} from '../src/app.mjs';
 
+test('a personal choice can unlock a group and its parent for preview, copy and export without issuing credentials',async()=>{
+ const dir=await mkdtemp(path.join(tmpdir(),'kenxu-choice-preview-')),store=openStore(dir);
+ try{
+  store.importSource(YAML.stringify({proxies:['A','B','C'].map(name=>({name,type:'vless',server:'fixture.example',port:443})),
+   'proxy-groups':[{name:'Parent',type:'select',proxies:['X']},{name:'X',type:'select',proxies:['A']}],
+   rules:['DOMAIN,fixture.example,X','MATCH,Parent']}));
+  const [,b,c]=store.inventory(),id=await store.createUser('friend','fixture-preview-password',[b.id,c.id]);
+  const meter=store.meter.register(b.id,b.name);
+  store.db.prepare('INSERT INTO meter_allowlist VALUES(?,?)').run(id,meter.id);
+  const before=store.rulesState(id);
+  const choose=nodes=>store.saveGroupAdditions({revision:store.groupAdditionsState(id).revision,groupName:'X',nodes},id);
+  choose(['B']);
+  const state=store.rulesState(id);
+  assert.ok(state.targets.includes('X')&&state.targets.includes('Parent'));
+  assert.notEqual(state.revision,before.revision);
+  const patch={mode:'inherit',rules:[],revision:state.revision};
+  const preview=store.previewRules(patch,id);
+  assert.deepEqual(preview.warnings,[]);
+  assert.deepEqual(preview.effectiveRules,['DOMAIN,fixture.example,X','MATCH,Parent']);
+  assert.equal(store.db.prepare('SELECT count(*) n FROM meter_credentials').get().n,0);
+  const config=()=>YAML.parse(store.config(store.getUser(id)));
+  assert.deepEqual(config().rules,preview.effectiveRules);
+  const saved=store.saveRules({...patch,mode:'replace',rules:preview.effectiveRules},id);
+  assert.deepEqual(config().rules,preview.effectiveRules);
+  choose(['B','C']);
+  assert.throws(()=>store.saveRules({...patch,revision:saved.revision},id),{statusCode:409});
+  choose(['B']);
+  store.setAccess(id,true,[c.id]);
+  assert.deepEqual(config().rules,['DOMAIN,fixture.example,REJECT','MATCH,REJECT']);
+  assert.ok(!store.rulesState(id).targets.includes('X'));
+ }finally{store.close();await rm(dir,{recursive:true,force:true});}
+});
+
 test('personal AI choices add an authorized JP only for that user and group, persist and never change nodes, rules, tokens or friends',async()=>{
  const dir=await mkdtemp(path.join(tmpdir(),'kenxu-group-choice-'));let store=openStore(dir),server;
  try{

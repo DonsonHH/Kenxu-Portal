@@ -30,14 +30,16 @@ try{
  const requested=new Set((process.env.PLAYWRIGHT_COMPAT_ENGINES||(process.env.PLAYWRIGHT_CHANNEL||'edge')+',firefox,webkit').split(','));
  for(const candidate of candidates.filter(candidate=>requested.has(candidate.name))){
   if(candidate.available===false){report.engines.push({engine:candidate.name,skipped:true,reason:'Matching installed engine not found; no download requested'});continue;}
-  browser=await candidate.type.launch({headless:true,timeout:15000,...candidate.launch});
-  const outcome={engine:candidate.name,version:browser.version(),checks:[],errors:[],externalRequests:[]};report.engines.push(outcome);
+  const outcome={engine:candidate.name,phase:'launch',checks:[],errors:[],externalRequests:[]};report.engines.push(outcome);
+  browser=await candidate.type.launch({headless:true,timeout:45000,...candidate.launch});
+  outcome.version=browser.version();outcome.phase='user';
   const context=await browser.newContext({viewport:{width:1440,height:1000},deviceScaleFactor:2});
+  context.setDefaultTimeout(45000);context.setDefaultNavigationTimeout(60000);
   await context.addInitScript(()=>{
    // OS clipboard boundary only; internal application handlers remain real.
    window.compatClipboard='';Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.compatClipboard=value;}}});
   });
-  const attach=page=>{page.setDefaultTimeout(7000);page.setDefaultNavigationTimeout(20000);page.on('pageerror',error=>outcome.errors.push(error.message));page.on('request',request=>{if(!Object.values(origins).some(origin=>request.url().startsWith(origin+'/'))&&!request.url().startsWith('data:'))outcome.externalRequests.push(new URL(request.url()).origin);});};
+  const attach=page=>{page.on('pageerror',error=>outcome.errors.push(error.message));page.on('request',request=>{if(!Object.values(origins).some(origin=>request.url().startsWith(origin+'/'))&&!request.url().startsWith('data:'))outcome.externalRequests.push(new URL(request.url()).origin);});};
   const user=await context.newPage();attach(user);await user.goto(origins.user);await user.locator('#login-form [name=username]').fill('friend');await user.locator('#login-form [name=password]').fill('wrong-fixture-password');await user.locator('#login-form .primary').click();
   await user.locator('#login-form [role=alert]:not([hidden])').waitFor();assert.ok(await user.locator('#login-form .primary').isEnabled());
   await user.locator('#login-form [name=password]').fill('compat-friend-password');await user.locator('#login-form [name=password]').press('Enter');await user.waitForFunction(()=>document.querySelector('#page-sync').textContent.startsWith('更新于'));
@@ -53,6 +55,7 @@ try{
   assert.equal(await user.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await user.evaluate(()=>document.activeElement?.blur());await user.screenshot({path:`test-output/compatibility/${candidate.name}-mobile.png`});
   assert.equal(await(await fetch(url)).text(),before);outcome.checks.push('Login rejection/retry, keyboard choice, copy geometry, guide commands, 2x-DPI mobile dark, drawer focus/reduced-motion and unchanged private export');
 
+  outcome.phase='admin';
   const admin=await context.newPage();attach(admin);await admin.goto(origins.admin);await admin.locator('#login-form [name=username]').fill('owner');await admin.locator('#login-form [name=password]').fill('compat-owner-password');await admin.locator('#login-form .primary').click();await admin.waitForFunction(()=>document.querySelector('#page-sync').textContent.startsWith('更新于'));
   await admin.getByRole('link',{name:'用户管理',exact:true}).click();const row=admin.locator('#users-list .user-row').filter({hasText:'friend'});
   await row.getByRole('button',{name:'编辑账号',exact:true}).click();
@@ -68,7 +71,9 @@ try{
   await admin.locator('#user-form [name=displayName]').fill('Unsaved compatibility fixture');store.db.prepare('DELETE FROM sessions WHERE user_id=?').run(owner);await admin.locator('#user-form .primary').click();await admin.locator('#login-view').waitFor();
   assert.equal(await admin.locator('dialog[open]').count(),0);assert.equal(await admin.locator('#user-form [name=displayName]').inputValue(),'');assert.ok(await admin.locator('dialog').evaluateAll(dialogs=>dialogs.every(dialog=>getComputedStyle(dialog).display==='none')));
   outcome.capabilities=await admin.evaluate(()=>({discrete:CSS.supports('transition-behavior','allow-discrete'),overlay:CSS.supports('overlay','auto')}));outcome.checks.push('Every existing dialog invoker returns focus, native logical closing is immediate, reduced motion and actual 401 cleanup preserve privacy');
-  assert.deepEqual(outcome.errors,[]);assert.deepEqual(outcome.externalRequests,[]);outcome.passed=true;await context.close();await browser.close();browser=null;
+  // Each engine owns one disposable browser. Closing it once avoids Firefox's separate context-removal race.
+  outcome.phase='cleanup';await browser.close();browser=null;
+  assert.deepEqual(outcome.errors,[]);assert.deepEqual(outcome.externalRequests,[]);outcome.phase='complete';outcome.passed=true;
  }
  const baselineRef=process.env.KENXU_UI_BASELINE;
  if(baselineRef&&!/^[a-zA-Z0-9][a-zA-Z0-9_./-]{0,199}$/.test(baselineRef))throw Error('Invalid optional baseline ref');

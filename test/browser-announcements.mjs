@@ -65,6 +65,7 @@ try{
  await login('carousel');await dialog.waitFor();
  const title=dialog.locator('article h3'),position=dialog.locator('#announcement-position');
  assert.match(await title.innerText(),/美国线路怎么选/);assert.equal(await position.innerText(),'1 / 2');
+ assert.match(await dialog.innerText(),/x2.*前置.*出口.*分别计量/);
  await dialog.locator('.announcement-country-flag').first().waitFor();
  assert.equal(await dialog.locator('.announcement-country-flag[src="/flags/us.svg"]').count(),2);
  await page.locator('#announcement-snooze').check();

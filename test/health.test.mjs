@@ -75,3 +75,28 @@ test('a changed upstream invalidates a chain sample, including a probe already i
   assert.deepEqual(store.health.nodes([id])[0].history.map(sample=>sample.latency),[90]);
  }finally{store.close();await rm(dir,{recursive:true,force:true});}
 });
+
+test('checker excludes only selected route IDs from probes and incident tracking without retiring routes',async()=>{
+ const {execFileSync}=await import('node:child_process');
+ const {writeFile}=await import('node:fs/promises');
+ const {fileURLToPath}=await import('node:url');
+ const dir=await mkdtemp(path.join(tmpdir(),'check-selection-'));
+ const s=openStore(dir);
+ try{
+  s.importSource('proxies: [{name: First, type: custom, server: first.example, port: 443, kenxu-user-hidden: true}, {name: Second, type: custom, server: second.example, port: 443, kenxu-user-hidden: true}]');
+  const [first,second]=s.inventory();
+  const run=()=>JSON.parse(execFileSync(process.execPath,['--no-warnings',fileURLToPath(new URL('../scripts/check-nodes.mjs',import.meta.url)),'--once'],{env:{...process.env,DATA_DIR:dir},encoding:'utf8',timeout:15000,windowsHide:true}));
+  assert.equal(run().checked,2);
+  const history=id=>s.health.nodes([id])[0].history.length;
+  assert.equal(history(first.id),1);
+  s.db.exec('CREATE TABLE node_alerts(proxy_id TEXT PRIMARY KEY,started INTEGER NOT NULL,notified INTEGER)');
+  s.db.prepare('INSERT INTO node_alerts VALUES(?,1,2)').run(first.id);
+  await writeFile(path.join(dir,'node-alerts.json'),'{}');
+  await writeFile(path.join(dir,'node-checks','excluded.json'),JSON.stringify([first.id]));
+  const result=run();
+  assert.equal(result.checked,1);assert.equal(result.alert.state,'quiet');
+  assert.equal(history(first.id),1);assert.equal(history(second.id),2);
+  assert.equal(s.db.prepare('SELECT count(*) n FROM node_alerts').get().n,0);
+  assert.deepEqual(s.inventory().map(n=>n.id),[first.id,second.id]);
+ }finally{s.close();await rm(dir,{recursive:true,force:true});}
+});

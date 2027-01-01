@@ -44,7 +44,7 @@ Kenxu 面向邀请用户。首次登录请先修改初始密码，后续只使�
 进入左侧「代理」，右上角保持 **规则**。日常只需关注：
 
 - **Donson - Proxy → SG@Azure**：普通代理访问的建议起点。
-- **AI Policy → US@AzureAI**：需要家宽 IPv6 时可在此组选 US@AetherIPv6；下载大文件可从 Donson - Proxy 组选 US@Aether。
+- 在 **AI Policy** 中可先选 US@AzureAI。需要家宽 IPv6 时选 US@AetherIPv6。名称末尾的 **x2 表示双倍计量**，链式代理的前置和出口分别计量。Stash 和 Shadowrocket 直连时保留原名。下载大文件可从 Donson - Proxy 组选 US@Aether。
 
 换主代理组不会覆盖 AI 组的选择。其他辅助分流由配置处理，不必手动展开隐藏组；实际可选项以个人授权为准。
 

@@ -81,7 +81,7 @@ pnpm start
 | 为成员分配规则 | 选择[继承、优先补充或独立方案](docs/operations.md#分流规则与个人分配)。保存前预览导出顺序，个人规则仍受授权限制 |
 | 按人计量 | 给受管入口接入 [Xray 采集器](https://github.com/DonsonHH/my-ansible-playbooks/blob/master/docs/kenxu-meter.md)。仅导入 YAML 无法区分使用共享凭据的成员 |
 | 分析网站用量 | 在受支持的节点上启用[连接分类](https://github.com/DonsonHH/my-ansible-playbooks/blob/master/docs/kenxu-flow-rollout.md)。网站排行独立于用量总账，分类字节不会重复累加 |
-| 监测和告警 | [检测器](docs/operations.md#连接检测与服务器监测)默认每 15 分钟检查线路。启用 QQBot 后，同轮失败合并私信，逐条保留首次异常时间 |
+| 监测和告警 | [检测器](docs/operations.md#节点告警与-uk-自助登录)默认每 15 分钟检查线路。连续失败三轮才发 QQ 私信，全线异常合并为一条 Jetson 排查提示 |
 
 **用户侧**支持 Clash Verge Rev、Clash Meta for Android、Stash 和 Shadowrocket。Shadowrocket 接收授权的 VLESS 节点，使用自己的路由设置。用户还可以对照[四家 AI 服务的官方事件](docs/operations.md#ai-官方状态采集)判断访问异常的范围。
 

@@ -5,12 +5,12 @@ export function userAnnouncements(nodes){
  const standard=['US@Aether🇺🇸','US@Aether3','Aether@US3🇺🇸'].find(name=>names.has(name));
  const residential=['US@AetherIPv6🇺🇸','US@AetherIPv6'].find(name=>names.has(name));
  if(standard&&residential)notices.push({
-  id:'us-route-usage',revision:'2026-11-20.1',publishedAt:'2026-11-20',
+  id:'us-route-usage',revision:'2027-01-01.1',publishedAt:'2027-01-01',
   title:'美国线路怎么选',
   nodeName:residential,
   message:'下载数据集、模型或其他大文件，请连接「'+standard+'」。需要家宽出口时，请选择「'+residential+'」。',
   steps:['在客户端更新 Kenxu 订阅。','Clash 和 Stash 可在「Donson - Proxy」选择线路，也可在「AI Policy」选择家宽。Shadowrocket 可直接从节点列表选择。'],
-  note:'家宽线路走 IPv6 出口。遇到仅支持 IPv4 的网站，请切回普通线路。',
+  note:'家宽 IPv6 名称末尾的 x2 表示双倍计量，前置和出口分别计量。Stash 和 Shadowrocket 直连时保留原名。仅支持 IPv4 的网站请用普通线路。',
  });
  if(standard)notices.push({
   id:'us3-launch',revision:'2026-10-26.1',publishedAt:'2026-10-26',

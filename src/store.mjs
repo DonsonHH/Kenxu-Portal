@@ -12,7 +12,7 @@ import {createIpLocation} from './ip-location.mjs';
 import {createFlows} from './flows.mjs';
 import {createAIStatus} from './ai-status.mjs';
 import {DEFAULT_SETTINGS,validateSettings,invalid} from './settings.mjs';
-import {validateRules,BUILTIN_TARGETS,effectiveRules,ruleParts} from './rules.mjs';
+import {validateRules,BUILTIN_TARGETS,effectiveRules,ruleParts,hasRuleProvider} from './rules.mjs';
 import {retireSourceNode} from './retirement.mjs';
 import {applyDialerProfile,dialerProfileKey} from './dialer-profile.mjs';
 const scrypt=promisify(rawScrypt);
@@ -90,18 +90,22 @@ export function openStore(directory){
  const source=()=>{const text=db.prepare('SELECT value FROM settings WHERE key=?').get('source')?.value;if(text!==cachedText){cachedSource=text?parseSource(text):null;cachedText=text;}return cachedSource?structuredClone(cachedSource):null;};
  const subscription=u=>`${u.id}.${createHmac('sha256',key).update(u.id+':'+u.version).digest('base64url')}`;
  const ruleProfile=id=>{const row=db.prepare('SELECT * FROM user_rule_profiles WHERE user_id=?').get(id);return row?{mode:row.mode,rules:JSON.parse(row.rules),revision:row.revision,updatedAt:row.updated_at}:{mode:'inherit',rules:[],revision:'initial',updatedAt:null};};
- function userRuleSource(s,user){
-  const grants=new Set(JSON.parse(user.grants)),meters=store.meter.nodes(),enrolled=new Set(db.prepare('SELECT node_id FROM meter_allowlist WHERE user_id=?').all(user.id).map(row=>row.node_id));
-  const available=new Set(inventory(s).filter(n=>{const meter=meters.find(m=>m.proxy_id===n.id);return grants.has(n.id)&&(!meter||(meter.enabled&&!meter.direct_delivery||!meter.enabled&&meter.direct_delivery)&&enrolled.has(meter.id));}).map(n=>n.name));
-  return {...s,proxies:s.proxies.filter(p=>available.has(p.name))};
+ const dialerProfile=id=>db.prepare('SELECT value FROM settings WHERE key=?').get(dialerProfileKey(id))?.value;
+ function exportConfig(s,u,{preview=false,format}={}){
+  const {source:available,metered}=store.meter.delivery(s,u,{preview});
+  const raw=generateConfig(available,JSON.parse(u.grants),groupAdditions(u.id));
+  const output=format===undefined&&u.role==='user'?applyDialerProfile(raw,dialerProfile(u.id),metered):raw;
+  return {raw,output};
  }
  function rulesState(userId=null){
   const s=source();if(!s)throw invalid('请先导入私有配置源');
   const sourceRevision=hash(db.prepare("SELECT value FROM settings WHERE key='source'").get().value);
   if(userId===null)return {scope:'global',mode:'global',rules:s.rules||[],revision:sourceRevision,targets:[...BUILTIN_TARGETS,...s.proxies.map(p=>p.name),...(s['proxy-groups']||[]).map(g=>g.name)],providers:Object.keys(s['rule-providers']||{})};
   const u=getUser(userId);if(!u||u.role!=='user')throw invalid('只能为现有普通用户分配规则');
-  const profile=ruleProfile(userId),available=userRuleSource(s,u),targets=ruleTargets(available,JSON.parse(u.grants));
-  return {scope:'user',userId,username:u.username,mode:profile.mode,rules:profile.rules,updatedAt:profile.updatedAt,revision:hash(JSON.stringify([sourceRevision,profile.revision,u.grants,targets])),targets,providers:Object.keys(s['rule-providers']||{}),baseRuleCount:(s.rules||[]).length};
+  const profile=ruleProfile(userId),{source:available,metered}=store.meter.delivery(s,u,{preview:true});
+  const additions=groupAdditions(userId),targets=ruleTargets(available,JSON.parse(u.grants),additions);
+  const revision=hash(JSON.stringify([sourceRevision,profile.revision,u.grants,targets,additions,[...metered],dialerProfile(userId)]));
+  return {scope:'user',userId,username:u.username,mode:profile.mode,rules:profile.rules,updatedAt:profile.updatedAt,revision,targets,providers:Object.keys(s['rule-providers']||{}),baseRuleCount:(s.rules||[]).length};
  }
  function preparedRules(patch,current){
   const s=source(),user=current.scope==='user';
@@ -120,7 +124,7 @@ export function openStore(directory){
  function groupAdditionsState(userId){
   if(typeof userId!=='string'||!userId)throw invalid('只能为现有普通用户分配策略组选项');
   const ruleState=rulesState(userId),s=source(),additions=groupAdditions(userId);
-  return {additions,revision:hash(JSON.stringify([ruleState.revision,additions])),groups:(s['proxy-groups']||[]).filter(group=>group.type==='select').map(group=>group.name),nodes:userRuleSource(s,getUser(userId)).proxies.map(proxy=>proxy.name)};
+  return {additions,revision:ruleState.revision,groups:(s['proxy-groups']||[]).filter(group=>group.type==='select').map(group=>group.name),nodes:s.proxies.map(p=>p.name).filter(name=>ruleState.targets.includes(name))};
  }
  function saveGroupAdditions(patch,userId){
   db.exec('BEGIN IMMEDIATE');try{
@@ -147,13 +151,26 @@ export function openStore(directory){
  }
  function previewRules(patch,userId=null){
   const current=rulesState(userId),profile=preparedRules(patch,current),s=source();
-  const raw=userId===null?profile.rules:effectiveRules(s.rules||[],profile),available=userId===null?s:userRuleSource(s,getUser(userId));
-  const grants=userId===null?inventory(s).map(n=>n.id):JSON.parse(getUser(userId).grants),warnings=[];
-  if(!available.proxies.length)warnings.push({code:'NO_NODES',message:'尚未授权可用节点；先分配线路后才能领取订阅。'});
+  const raw=userId===null?profile.rules:effectiveRules(s.rules||[],profile),warnings=[];
+  const hasNodes=s.proxies.some(p=>current.targets.includes(p.name));
+  if(!hasNodes)warnings.push({code:'NO_NODES',message:'尚未授权可用节点；先分配线路后才能领取订阅。'});
   const denied=raw.filter(rule=>!current.targets.includes(ruleParts(rule).target)).length;
   if(denied)warnings.push({code:'UNAUTHORIZED_TARGET',count:denied,message:`${denied} 条继承规则的目标未授权，导出时使用 REJECT。`});
-  let output=[];try{if(available.proxies.length)output=YAML.parse(generateConfig({...available,rules:raw},grants)).rules;}catch(error){throw invalid(error.message);}
-  return {scope:current.scope,mode:profile.mode,effectiveRules:output,count:output.length,convertedCount:raw.filter(rule=>/^PROCESS-(NAME|PATH)-WILDCARD,/.test(rule)).length,warnings};
+  let output=[],draftRules;
+  try{
+   s.rules=raw;
+   if(userId===null)output=YAML.parse(generateConfig(s,inventory(s).map(n=>n.id))).rules;
+   else if(hasNodes){
+    const config=exportConfig(s,getUser(userId),{preview:true});
+    output=YAML.parse(config.output).rules;
+    // Display the Clash aliases but edit stable targets shared with mobile clients.
+    if(config.raw!==config.output){
+     const editable=YAML.parse(config.raw).rules;
+     if(editable.some((rule,i)=>rule!==output[i]))draftRules=editable;
+    }
+   }
+  }catch(error){throw invalid(error.message);}
+  return {scope:current.scope,mode:profile.mode,effectiveRules:output,draftRules,count:output.length,convertedCount:raw.filter(rule=>/^PROCESS-(NAME|PATH)-WILDCARD,/.test(rule)).length,warnings};
  }
  function retireNode(name){
   db.exec('BEGIN IMMEDIATE');try{
@@ -193,18 +210,28 @@ export function openStore(directory){
   requirePasswordChange:id=>db.prepare('UPDATE users SET must_change=1 WHERE id=?').run(id),
   setAccess:(id,enabled,grants)=>updateUser(id,{enabled,grants}),
   importSource(text){
-   const next=parseSource(text),current=source();
-   const prior=new Map((current?inventory(current):[]).map(n=>[n.name,n.id]));
-   const pinned=new Set(current?.proxies.filter(p=>p['kenxu-route-id']).map(p=>p.name));
-   let retained=false;
-   for(const p of next.proxies){
-    const id=prior.get(p.name);
-    if(!id)continue;
-    if(p['kenxu-route-id']!==undefined&&p['kenxu-route-id']!==id)throw invalid('现有线路标识不能重新分配');
-    if(p['kenxu-route-id']===undefined&&pinned.has(p.name)){p['kenxu-route-id']=id;retained=true;}
-   }
-   if(retained){text=YAML.stringify(next);parseSource(text);}
-   db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run('source',text);
+   const next=parseSource(text);
+   db.exec('BEGIN IMMEDIATE');try{
+    const current=source(),prior=new Map((current?inventory(current):[]).map(n=>[n.name,n.id]));
+    const pinned=new Set(current?.proxies.filter(p=>p['kenxu-route-id']).map(p=>p.name));
+    let retained=false;
+    for(const p of next.proxies){
+     const id=prior.get(p.name);
+     if(!id)continue;
+     if(p['kenxu-route-id']!==undefined&&p['kenxu-route-id']!==id)throw invalid('现有线路标识不能重新分配');
+     if(p['kenxu-route-id']===undefined&&pinned.has(p.name)){p['kenxu-route-id']=id;retained=true;}
+    }
+    if(retained){text=YAML.stringify(next);parseSource(text);}
+    for(const profile of db.prepare("SELECT rules FROM user_rule_profiles WHERE mode!='inherit'").iterate()){
+     for(const rule of JSON.parse(profile.rules)){
+      const {type,payload}=ruleParts(rule);
+      if(type==='RULE-SET'&&!hasRuleProvider(next,payload))
+       throw Object.assign(Error('个人规则仍引用新配置中缺少的规则集。请保留该规则集或先修改个人规则，原配置未变。'),{statusCode:409});
+     }
+    }
+    db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run('source',text);
+    db.exec('COMMIT');
+   }catch(error){db.exec('ROLLBACK');throw error;}
   },
   session(id){db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now());db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);const token=randomBytes(32).toString('base64url'),csrf=randomBytes(24).toString('base64url');db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(hash(token),id,csrf,Date.now()+getSettings().sessionHours*3600000);return {token,csrf};},
   authenticate(token){if(typeof token!=='string'||token.length>128)return null;const u=db.prepare('SELECT users.*,sessions.csrf FROM sessions JOIN users ON users.id=sessions.user_id WHERE token_hash=? AND expires>? AND enabled=1').get(hash(token),Date.now());return isActive(u)?u:null;},
@@ -212,9 +239,7 @@ export function openStore(directory){
   subscription,rotate,
   subscriptionUser(token){if(typeof token!=='string'||token.length>128)return null;const id=token.split('.')[0],u=getUser(id);return isActive(u)&&!u.must_change&&safeEqual(token,subscription(u))?u:null;},
   config(u,format){const s=source();if(!s)throw Error('管理员尚未导入配置');s.rules=effectiveRules(s.rules||[],ruleProfile(u.id));
-   const raw=generateConfig(store.meter.overrideSource(s,u),JSON.parse(u.grants),groupAdditions(u.id));
-   if(format!==undefined||u.role!=='user')return raw;
-   return applyDialerProfile(raw,db.prepare('SELECT value FROM settings WHERE key=?').get(dialerProfileKey(u.id))?.value);
+   return exportConfig(s,u,{format}).output;
   },
  };
  store.activity=createActivity(store);

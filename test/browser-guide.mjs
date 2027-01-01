@@ -20,6 +20,7 @@ try{
  const personal=await page.locator('#subscription').inputValue(),exportBefore=await(await fetch(personal)).text();
  async function openGuide(){const menu=page.locator('#menu-toggle');if(await menu.isVisible()&&await menu.getAttribute('aria-expanded')!=='true')await menu.click();await page.getByRole('link',{name:'使用文档',exact:true}).click();}
  await openGuide();const root=page.locator('#user-view [data-panel=knowledge]'),content=await root.textContent(),markdown=await readFile(new URL('../docs/user-guide.md',import.meta.url),'utf8');
+ for(const text of [content,markdown])assert.match(text,/x2 表示双倍计量.*前置和出口分别计量.*Stash.*Shadowrocket.*直连/);
  for(const text of [content,markdown]){assert.ok(!/Residential@US-LA|Microsoft Policy|Misaka Network|cloud\.kenxu\.top|1440\s*分钟/.test(text));assert.match(text,/720/);assert.match(text,/Intel/);assert.match(text,/Apple Silicon/);assert.match(text,/aarch64/);assert.match(text,/自己的 Apple 账号/);}
  assert.equal(await root.locator('.guide-device').count(),3);assert.equal(await root.locator('a[href*="/s/"],a[href*="/subscribe/"],img[src$=".pdf"]').count(),0,'No shared subscription or source PDF is embedded');
  const allowed=new Set(['github.com','apps.apple.com','www.clashverge.dev']);

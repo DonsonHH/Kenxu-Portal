@@ -12,13 +12,17 @@ await handle.writeFile(String(process.pid));const store=openStore(process.env.DA
 for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{stopping=true;});
 const recheck=recheckQueue(store.db);
 const qq=qqPrivateSender(()=>operatorBinding(process.env.DATA_DIR));
+const exclusions=path.join(dir,'excluded.json');
+const disabled=existsSync(exclusions)?JSON.parse(await readFile(exclusions,'utf8')):[];
+if(!Array.isArray(disabled)||disabled.some(id=>typeof id!=='string'||!/^[a-f0-9]{24}$/.test(id)))throw Error('Invalid checker exclusions');
+const excluded=new Set(disabled);
 async function check(campusOnly=false){
-  const source=store.source(),ids=store.inventory(),started=Date.now();let normal=0,checked=0;
+  const source=store.source(),ids=store.inventory().filter(n=>!excluded.has(n.id)),started=Date.now();let normal=0,checked=0;
   const proxies=source?.proxies||[],byName=new Map(proxies.map(proxy=>[proxy.name,proxy]));
-  for(const proxy of proxies){
+  for(const {id,name} of ids){
    if(stopping)break;
-   if(campusOnly&&!isCampus(proxy.name))continue;
-   const id=ids.find(node=>node.name===proxy.name).id;
+   if(campusOnly&&!isCampus(name))continue;
+   const proxy=byName.get(name);
    const front=byName.get(proxy['dialer-proxy']);
    const result=await probeNode(proxy,{directory:dir,front});
    store.health.record(id,proxy,result,front);
@@ -26,8 +30,9 @@ async function check(campusOnly=false){
    if(result.status==='normal')normal++;
   }
   let alert;
+  if(!stopping&&!campusOnly)store.health.completeRound(started);
   if(!stopping&&existsSync(path.join(process.env.DATA_DIR,'node-alerts.json'))){
-   try{alert=await reportFailures(store.db,store.health.nodes(),qq);}
+   try{alert=await reportFailures(store.db,store.health.nodes(ids.map(n=>n.id),{forAlerts:!campusOnly}),qq,{started,campusOnly});}
    catch{alert={state:'unavailable'};}
   }
   console.log(JSON.stringify({checked,normal,cycleMs:Date.now()-started,alert,campusOnly}));

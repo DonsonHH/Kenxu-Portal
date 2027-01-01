@@ -40,26 +40,31 @@ export function createMeter(store){
   });
   return {nodeId:node.agent_id||node.id,routes,revision:digest(JSON.stringify(routes)),clients:routes.flatMap(r=>r.clients).sort((a,b)=>a.email.localeCompare(b.email))};
  }
- function overrideSource(source,user){
-  const s=structuredClone(source);
-  const nodes=db.prepare('SELECT * FROM meter_nodes').all();
-  const grants=new Set(JSON.parse(user.grants));const ids=new Map(inventory(s).map(n=>[n.name,n.id]));
-  s.proxies=s.proxies.flatMap(p=>{const n=nodes.find(n=>n.proxy_id===ids.get(p.name));if(!n)return [p];
-   const enrolled=db.prepare('SELECT 1 FROM meter_allowlist WHERE user_id=? AND node_id=?').get(user.id,n.id);
+ function delivery(source,user,{preview=false}={}){
+  const s=structuredClone(source),metered=new Map();
+  const nodes=new Map(db.prepare(`SELECT n.*,a.node_id AS enrolled FROM meter_nodes n
+   LEFT JOIN meter_allowlist a ON a.node_id=n.id AND a.user_id=?`).all(user.id).map(n=>[n.proxy_id,n]));
+  const grants=new Set(JSON.parse(user.grants)),routes=inventory(s);
+  s.proxies=s.proxies.flatMap((p,i)=>{
+   const {id}=routes[i];
+   if(!grants.has(id))return [];
+   const n=nodes.get(id);if(!n)return [p];
+   if(!n.enrolled)return [];
    // Direct delivery is an explicit operator opt-in, not a disabled gateway
    // fallback. Keep both its original grant and enrollment requirement.
-   if(n.direct_delivery)return !n.enabled&&enrolled&&grants.has(n.proxy_id)?[p]:[];
+   if(n.direct_delivery)return !n.enabled?[p]:[];
    // Every managed route must have an individual enrollment. Never reveal
    // shared source credentials while a new node/user awaits provisioning.
-   if(!n.enabled||!enrolled||!grants.has(n.proxy_id))return [];
-   const uuid=credential(user,n).uuid;
+   if(!n.enabled)return [];
+   metered.set(p.name,routeKind(n));
+   const uuid=preview?undefined:credential(user,n).uuid;
    if(n.client_template){
     const template=JSON.parse(n.client_template);
     return [{...template,name:p.name,type:'vless',uuid,'kenxu-route-id':p['kenxu-route-id']}];
    }
    return [{...p,uuid,...(n.outbound_tag==='uk-gusecure2'?{udp:false}:{})}];
   });
-  return s;
+  return {source:s,metered};
  }
  function report(node,body){
   if(!body||!Number.isSafeInteger(body.seq)||body.seq<1||typeof body.epoch!=='string'||!/^[a-zA-Z0-9:._-]{1,120}$/.test(body.epoch)||!Number.isSafeInteger(body.at)||body.at<node.created-300000||body.at>Date.now()+300000||!Array.isArray(body.counters)||body.counters.length>500||typeof body.revision!=='string'||!/^[a-f0-9]{64}$/.test(body.revision))throw Error('Invalid meter report');
@@ -142,7 +147,7 @@ export function createMeter(store){
   return {...amounts,daily:daily(userId,null,now),allowance:{bytes:store.displayBytes(user),enforced:false},routes,timezone:'Asia/Shanghai',coverage:'受管入口上传与下载合计；不含 DIRECT、旧共享凭据与绕过入口的连接',sampleIntervalSeconds:15,uiRefreshIntervalSeconds:store.getSettings().uiRefreshSeconds};
  }
  return {
-  desired,overrideSource,report,usage,totals,rollup,
+  desired,delivery,report,usage,totals,rollup,
   retireUserCredentials(userId){const user=store.getUser(userId);if(!user||user.role!=='user'||user.enabled)throw Error('Only disabled ordinary-user credentials may be retired');return db.prepare('INSERT OR IGNORE INTO meter_retired_identities(agent_id,email,retired_at) SELECT n.agent_id,c.email,? FROM meter_credentials c JOIN meter_nodes n ON n.id=c.node_id WHERE c.user_id=?').run(Date.now(),userId).changes;},
   // A retired logical route can be the original physical-agent registration.
   // Its token may serve surviving enabled siblings, never the retired route.

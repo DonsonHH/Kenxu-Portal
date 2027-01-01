@@ -45,12 +45,16 @@ export function parseSource(text){
   return source;
 }
 export function inventory(source){return source.proxies.map(p=>({id:idFor(p),name:p.name,type:p.type,...(p['kenxu-user-hidden']?{userHidden:true}:{})}));}
-function selectSource(source,allowed){
+function selectSource(source,allowed,groupAdditions=[]){
   const selected=new Set(allowed);
   const proxies=source.proxies.filter(p=>selected.has(idFor(p)));
   const proxyNames=new Set(proxies.map(p=>p.name));
   for(const p of proxies)if(p['dialer-proxy']&&!proxyNames.has(p['dialer-proxy'])&&!builtin.has(p['dialer-proxy']))throw Error('所选节点依赖尚未授权的前置节点');
-  const inputGroups=source['proxy-groups']||[];
+  const inputGroups=(source['proxy-groups']||[]).map(group=>{
+    if(group.type!=='select'||!groupAdditions.length)return group;
+    const extra=groupAdditions.find(row=>row.groupName===group.name)?.nodes||[];
+    return {...group,proxies:[...new Set([...group.proxies,...extra.filter(name=>proxyNames.has(name))])]};
+  });
   // Only keep groups reachable from an authorized node or a built-in policy.
   const reachable=new Set([...builtin,...proxyNames]);
   for(let i=0;i<inputGroups.length;i++)for(const g of inputGroups)if(g.proxies.some(p=>reachable.has(p)))reachable.add(g.name);
@@ -62,17 +66,9 @@ function selectSource(source,allowed){
   });
   return {proxies,groups,reachable};
 }
-export function ruleTargets(source,allowed){return [...selectSource(source,allowed).reachable];}
+export function ruleTargets(source,allowed,groupAdditions){return [...selectSource(source,allowed,groupAdditions).reachable];}
 export function generateConfig(source,allowed,groupAdditions=[]){
-  if(groupAdditions.length){
-    const selected=new Set(allowed),nodes=new Set(source.proxies.filter(p=>selected.has(idFor(p))).map(p=>p.name));
-    source={...source,'proxy-groups':(source['proxy-groups']||[]).map(group=>{
-      if(group.type!=='select')return group;
-      const extra=groupAdditions.find(row=>row.groupName===group.name)?.nodes||[];
-      return {...group,proxies:[...new Set([...group.proxies,...extra.filter(name=>nodes.has(name))])]};
-    })};
-  }
-  const {proxies,groups,reachable}=selectSource(source,allowed);
+  const {proxies,groups,reachable}=selectSource(source,allowed,groupAdditions);
   if(!proxies.length)throw Error('尚未分配可用节点');
   const rules=(source.rules||[]).map(rule=>{
     if(typeof rule!=='string')throw Error('规则必须为字符串');

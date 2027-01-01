@@ -192,7 +192,7 @@
 <figure class="guide-figure"><a href="/guide/clash-proxy-groups-20261017.png" target="_blank" rel="noopener noreferrer" aria-label="在新标签页查看 Clash Verge 原图"><img src="/guide/clash-proxy-groups-20261017.png" loading="lazy" decoding="async" width="989" height="709" alt="Clash Verge 规则模式下的两个选择组，Donson - Proxy 选中新加坡，AI Policy 选中美国"></a><figcaption>蓝色卡片表示当前选择。此图沿用旧版线路名，更新订阅后请以客户端中的线路名称为准。右侧数字为截图时测得的响应耗时。</figcaption></figure>
 <div class="table-scroll"><table><caption class="sr-only">当前策略组与线路的用途</caption><thead><tr><th>页面中的名称</th><th>如何选择</th></tr></thead><tbody>
 <tr><td><code>Donson - Proxy</code></td><td>一般代理流量的主选择组，可先选 SG@Azure。配置中的直连和专用分流规则仍各自生效。</td></tr>
-<tr><td><code>AI Policy</code></td><td>可先选 US@AzureAI。需要家宽 IPv6 时可在此组选 US@AetherIPv6。下载大文件时，在 Donson - Proxy 组选 US@Aether。</td></tr>
+<tr><td><code>AI Policy</code></td><td>可先选 US@AzureAI。家宽 IPv6 选 US@AetherIPv6。名称末尾的 <strong>x2 表示双倍计量</strong>，链式代理的前置和出口分别计量。Stash 和 Shadowrocket 直连时保留原名。下载大文件时，在 Donson - Proxy 组选 US@Aether。</td></tr>
 <tr><td><code>SG@Azure / US@Azure</code></td><td>分别在已授权的新加坡／美国节点间按策略分配连接；不保证叠加带宽或始终选择最低延迟节点。</td></tr>
 <tr><td><code>UK@GUSecure2</code></td><td>经 SG@Azure2 转发到 Glasgow 的英国线路，本站只支持 TCP。是否可用仍需实际验证。</td></tr>
 </tbody></table></div><p class="guide-hint">实际可选项以个人订阅为准。日常保持「规则」模式，不必为了连接而展开隐藏组或启用链式代理。</p>

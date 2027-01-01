@@ -8,6 +8,12 @@ export function ruleParts(rule){
  while(targetIndex>1&&['no-resolve','src'].includes(parts[targetIndex]))targetIndex--;
  return {parts,type:parts[0],payload:parts[1],target:parts[targetIndex],targetIndex,flags:parts.slice(targetIndex+1)};
 }
+export function hasRuleProvider(source,name){
+ const providers=source['rule-providers'];
+ if(!providers||typeof providers!=='object'||Array.isArray(providers)||!Object.hasOwn(providers,name))return false;
+ const provider=providers[name];
+ return !!provider&&typeof provider==='object'&&!Array.isArray(provider)&&Object.keys(provider).length>0;
+}
 export function validateRules(input,source,{targets,prepend=false}={}){
  if(!Array.isArray(input)||input.length>2000||Buffer.byteLength(JSON.stringify(input))>262144)throw invalid('规则最多 2000 条，总内容不超过 256 KiB');
  const available=new Set(targets||[...BUILTIN_TARGETS,...source.proxies.map(p=>p.name),...(source['proxy-groups']||[]).map(g=>g.name)]);
@@ -30,7 +36,7 @@ export function validateRules(input,source,{targets,prepend=false}={}){
   if(['IP-ASN','SRC-IP-ASN','UID','DSCP'].includes(type)&&(!/^\d+$/.test(payload)||!Number.isSafeInteger(Number(payload))||Number(payload)>(type==='DSCP'?63:4294967295)))bad('数字参数无效或超出范围');
   if(['SRC-PORT','DST-PORT','IN-PORT'].includes(type)&&!payload.split('/').every(range=>{const p=range.split('-').map(Number);return p.length<=2&&p.every(n=>Number.isInteger(n)&&n>=1&&n<=65535)&&(p.length===1||p[0]<=p[1]);}))bad('端口需为 1–65535，可用范围或 / 分隔');
   if(['DOMAIN','DOMAIN-SUFFIX'].includes(type)&&(/[\s/\\:?#]/.test(payload)||payload.startsWith('.')))bad('只填写域名，不带协议、路径或开头的点');
-  if(type==='RULE-SET'&&!Object.hasOwn(source['rule-providers']||{},payload))bad('规则集不存在，请先通过私有配置源配置规则提供器');
+  if(type==='RULE-SET'&&!hasRuleProvider(source,payload))bad('规则集不存在或配置为空，请先通过私有配置源配置规则提供器');
   if(type==='NETWORK'&&!['tcp','udp'].includes(payload.toLowerCase()))bad('网络类型需为 tcp 或 udp');
   return parts.join(',');
  });
